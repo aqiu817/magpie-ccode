@@ -1,0 +1,47 @@
+{
+  "name": "magpie-ccode",
+  "version": "0.1.0",
+  "description": "OpenCode provider plugin: CCode (ccode.si) aggregated gateway for magpie — free/Starter/Pro plans, 6 open models with live catalog and dollar-denominated quota windows",
+  "type": "module",
+  "main": "./index.mjs",
+  "files": [
+    "index.mjs",
+    "lib",
+    "icon.svg",
+    "README.md",
+    "README.en.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "magpie",
+    "magpie-plugin",
+    "ccode",
+    "ccode-si",
+    "gateway",
+    "auth",
+    "provider"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "license": "MIT",
+  "author": "aqiu817",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aqiu817/magpie-ccode.git"
+  },
+  "homepage": "https://github.com/aqiu817/magpie-ccode#readme",
+  "bugs": "https://github.com/aqiu817/magpie-ccode/issues",
+  "magpie": {
+    "name": "CCode",
+    "icon": "icon.svg",
+    "maxConcurrency": 4,
+    "summary": {
+      "en": "Use CCode (ccode.si) models — GLM, Kimi, Qwen, DeepSeek and more — with API key sign-in, live catalog and dollar-denominated quota windows.",
+      "zh": "API Key 接入 CCode（ccode.si）聚合网关：GLM/Kimi/Qwen/DeepSeek 等模型，实时目录与美元计价的三档额度窗口。"
+    }
+  }
+}
