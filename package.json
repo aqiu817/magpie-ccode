@@ -27,7 +27,7 @@
   "scripts": {
     "test": "node --test test/*.test.mjs"
   },
-  "license": "MIT",
+  "license": "Apache-2.0",
   "author": "aqiu817",
   "publishConfig": {
     "registry": "https://registry.npmjs.org/"
