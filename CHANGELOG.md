@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1 — 2026-12-09
+
+- 图标换成 CCode 官方 favicon（紫色像素爱心眼睛，来自 ccode.si/favicon.svg），内联为 data URI——市场爬虫只读 package.json，相对路径会显示灰块。
+
 ## 0.1.0 — 2026-11-28
 
 首次发布。
