@@ -190,14 +190,14 @@ test("limitsToMagpie maps the three dollar windows with resets", () => {
   assert.equal(out.plan, "CCode free")
   assert.equal(out.windows.length, 3)
   const [h5, week, month] = out.windows
-  assert.equal(h5.name, "5 小时池")
+  assert.match(h5.name, /5 小时池/) // 双语窗口名
   assert.equal(h5.display, "$0.00062 / $2")
   assert.equal(h5.used, 0.0) // 0.000615/2 → 0%
   assert.equal(h5.resetsAt, Date.parse("2026-11-28T17:09:08.800Z"))
   assert.equal(h5.span, 5 * 3600)
-  assert.equal(week.name, "周池")
+  assert.match(week.name, /周池/) // 双语窗口名
   assert.equal(week.span, 7 * 86400)
-  assert.equal(month.name, "月池")
+  assert.match(month.name, /月池/)
   assert.equal(month.limit, 10)
   assert.equal(month.unit, "usd")
 })
@@ -218,14 +218,21 @@ test("limitsToMagpie skips zero/missing windows and handles empty payload", () =
 test("keyToMagpie yields a balance window only for paid plans", () => {
   assert.equal(keyToMagpie(DOC_KEY_FREE), null) // free: credits.limit=0
   const bal = keyToMagpie(DOC_KEY_PAID)
-  assert.equal(bal.name, "余额")
-  assert.equal(bal.display, "$3.75 剩余")
-  assert.equal(bal.amount, 3.75)
+  // magpie 语义：used = 已用百分比、amount = 已用金额（非剩余！——yetone 审查修正）
+  assert.match(bal.name, /余额/)
+  assert.equal(bal.display, "$3.75 left of $5")
+  assert.equal(bal.used, 25) // 1.25/5 → 25%
+  assert.equal(bal.amount, 1.25)
   assert.equal(bal.limit, 5)
+  // 倒置回归测试：remaining 大（几乎没花）时 used% 必须小
+  const fresh = keyToMagpie({ credits: { limit: 70, used: 5, remaining: 65 } })
+  assert.equal(fresh.used, 7.1)
+  assert.equal(fresh.amount, 5)
 })
 
 test("planRequiredError explains the free plan boundary", () => {
   assert.match(planRequiredError(), /Starter 或 Pro/)
+  assert.match(planRequiredError(), /free plan/i)
   assert.match(_internal.PLAN_REQUIRED_HINT, /app\.ccode\.si\/plans/)
 })
 
@@ -274,6 +281,60 @@ test("loader returns empty for non-api auth", async () => {
   const hooks = await CCodePlugin()
   const loaded = await hooks.auth.loader(async () => null)
   assert.deepEqual(loaded, {})
+})
+
+test("loader translates 403 plan_required into the bilingual hint", async () => {
+  // yetone 审查 #3：README 声称翻译 403，loader fetch 里必须真的存在这条路径。
+  const hooks = await CCodePlugin()
+  const original = globalThis.fetch
+  globalThis.fetch = async () =>
+    new Response(JSON.stringify({ error: { message: "Free usage works in the CCode app only…", type: "permission_error", code: "plan_required" } }), {
+      status: 403,
+      headers: { "content-type": "application/json" },
+    })
+  try {
+    const loaded = await hooks.auth.loader(async () => ({ type: "api", key: "sk-free" }))
+    const res = await loaded.fetch("https://api.ccode.si/v1/chat/completions", { method: "POST", body: "{}" })
+    assert.equal(res.status, 403)
+    const body = await res.json()
+    assert.equal(body.error.code, "plan_required")
+    assert.match(body.error.message, /Starter 或 Pro/)
+    assert.match(body.error.message, /free plan/i)
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
+test("loader passes other 403s and 401s through untouched", async () => {
+  const hooks = await CCodePlugin()
+  const original = globalThis.fetch
+  // 非 plan_required 的 403（如 model_not_allowed）原样透传。
+  // stub 用 clone 回读：loader 对 403 会 res.text() 检查 code，真流要能被 magpie 再读。
+  globalThis.fetch = async () => {
+    const res = new Response(JSON.stringify({ error: { message: "Your plan does not include this model", type: "permission_error", code: "model_not_allowed" } }), {
+      status: 403,
+      headers: { "content-type": "application/json" },
+    })
+    return res
+  }
+  try {
+    const loaded = await hooks.auth.loader(async () => ({ type: "api", key: "sk-test" }))
+    const res = await loaded.fetch("https://api.ccode.si/v1/chat/completions", { method: "POST", body: "{}" })
+    assert.equal(res.status, 403)
+    const body = await res.json()
+    assert.equal(body.error.code, "model_not_allowed") // 未被改写
+  } finally {
+    globalThis.fetch = original
+  }
+  // 401 原样透传（magpie 靠它标记账号失效）
+  globalThis.fetch = async () => new Response("unauthorized", { status: 401 })
+  try {
+    const loaded = await hooks.auth.loader(async () => ({ type: "api", key: "sk-bad" }))
+    const res = await loaded.fetch("https://api.ccode.si/v1/chat/completions", { method: "POST", body: "{}" })
+    assert.equal(res.status, 401)
+  } finally {
+    globalThis.fetch = original
+  }
 })
 
 test("provider.models falls back to static table with fellBack marker when catalog fails", async () => {
@@ -333,7 +394,7 @@ test("usage maps live endpoints: windows plus paid balance", async () => {
     assert.equal(out.plan, "CCode free")
     // free 池 3 窗 + 付费余额窗口（fixture 用的是 paid credits）
     assert.equal(out.windows.length, 4)
-    assert.equal(out.windows[3].name, "余额")
+    assert.match(out.windows[3].name, /余额/)
   } finally {
     globalThis.fetch = original
   }

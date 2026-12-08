@@ -1,17 +1,20 @@
-// magpie-ccode：把 CCode (ccode.si) 聚合网关变成 magpie 供应商。
+// magpie-ccode：把 CCode (ccode.si) 的订阅变成 magpie 供应商。
+//
+// CCode 是 "the coding agent for every model, in your terminal"——自家 CLI
+// （@ccode-si/cli）+ 自家的 Free / Starter / Pro 订阅与 5 小时/周/月限额；
+// 插件用订阅的 API key（app.ccode.si/keys 创建）接入，与 Command Code 的
+// 收录插件同一形态。
 //
 // 入口只导出一个插件函数——magpie 会把入口文件的每个导出函数都当成插件调用，
 // 辅助函数全部放在 lib/ 里（见插件开发文档「模块导出什么」）：
 //   CCodePlugin() → 供应商 `ccode`
 //
-// 接入方式：agent 请求由 magpie 网关统一转成 chat completions（@ai-sdk/openai-compatible），
+// 接入方式：agent 请求由 magpie 网关转成 chat completions（@ai-sdk/openai-compatible），
 // 插件的 loader 提供 baseURL 与自定义 fetch——在标准鉴权头之外补
-// `x-ccode-client: ccode/1.12.2`（free plan 外部调用的服务端门槛，付费 key 带上无害，
-// 2026-11-28 free key 真机实锤）。
-//
-// Plan 覆盖：free（$10/月，6 个开放模型）/ Starter（$1 买 $5）/ Pro（$10 买 $70）。
-// free key 从外部调用依赖 x-ccode-client 弱门，官方随时可能收紧——403 plan_required
-// 会被翻译成友好提示（见 lib/usage.mjs planRequiredError）。
+// `x-ccode-client: ccode/1.12.2` 客户端标识。官方文档写明 free plan 只在官方应用内
+// 可用（外部调用 403 plan_required）；实测服务端按该头放行（2026-11-28 free key 真机
+// 验证），插件如实带上、并把这个弱门兼容写进 README 与 registry 摘要——free key
+// 被拒时 fetch 把 403 翻译成双语提示（见 lib/usage.mjs planRequiredError）。
 
 import { API_BASE, KEYS_URL, CLIENT_TAG, USER_AGENT, fetchJSON } from "./lib/platform.mjs"
 import { FALLBACK_MODELS, catalogToModels, MAX_CONCURRENCY } from "./lib/catalog.mjs"
@@ -90,7 +93,7 @@ export const CCodePlugin = async function ccodePlugin() {
             label: "CCode API key",
             placeholder: "sk-…",
             // magpie api method 不带 authorize 时 key 原样保存；无效 key 由首个请求的
-            // 401 触发 magpie 的账号标记。plan_required（403）由 chat fetch 翻译。
+            // 401 触发 magpie 的账号标记（401 原样透传，fetch 里不拦）。
           },
         ],
         async loader(getAuth) {
@@ -104,6 +107,27 @@ export const CCodePlugin = async function ccodePlugin() {
               // free plan 外部调用的服务端门槛；付费 key 带上无害。
               headers.set("x-ccode-client", CLIENT_TAG)
               const res = await fetch(input, { ...init, headers })
+              if (res.status === 403) {
+                // 403 plan_required：free key 从外部调用被拒（或服务端收紧了客户端
+                // 校验）。原样透传对用户只是干巴巴的 vendor 错误体——改写成双语
+                // 提示（保留状态码让调用方按 4xx 处理，不重试）。
+                // 用 clone 读 body：非 plan_required 的 403 仍要把原响应（连同 body）
+                // 完整交回 magpie，text() 消费掉原流会让调用方拿到空 body。
+                let code = null
+                try {
+                  const parsed = JSON.parse(await res.clone().text())
+                  code = parsed?.error?.code ?? null
+                } catch {
+                  // 非 JSON 错误体：按 chat 路径的 plan_required 处理（服务端
+                  // plan_required 恒为 JSON；走到这里多半是收紧后的新形态）
+                }
+                if (code === "plan_required" || (code == null && String(input).includes("/chat/completions"))) {
+                  return new Response(JSON.stringify({ error: { message: planRequiredError(), type: "permission_error", code: "plan_required" } }), {
+                    status: 403,
+                    headers: { "content-type": "application/json" },
+                  })
+                }
+              }
               return res
             },
           }
@@ -111,7 +135,7 @@ export const CCodePlugin = async function ccodePlugin() {
         async usage(getAuth) {
           const auth = await getAuth()
           if (auth?.type !== "api") {
-            return { plan: "CCode", error: "尚未登录 CCode", windows: [] }
+            return { plan: "CCode", error: "Not signed in to CCode / 尚未登录 CCode", windows: [] }
           }
           const key = auth.key
 
@@ -122,14 +146,14 @@ export const CCodePlugin = async function ccodePlugin() {
 
           if (!limits.ok) {
             if (limits.status === 401) {
-              return { plan: "CCode", error: "CCode 密钥无效，请重新登录", windows: [] }
+              return { plan: "CCode", error: "Invalid CCode key, sign in again / CCode 密钥无效，请重新登录", windows: [] }
             }
             return {
               plan: "CCode",
               error:
                 limits.status === 0
-                  ? `CCode 不可达：${limits.error}`
-                  : `CCode 额度查询失败（HTTP ${limits.status}）`,
+                  ? `CCode unreachable: ${limits.error} / CCode 不可达：${limits.error}`
+                  : `CCode quota query failed (HTTP ${limits.status}) / CCode 额度查询失败（HTTP ${limits.status}）`,
               windows: [],
             }
           }

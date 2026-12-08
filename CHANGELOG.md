@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.2 — 2026-12-09
+
+按 registry 审查（yetone）修正：
+
+- **余额窗口语义修正**（`keyToMagpie`）：magpie 的 `used` = 已用百分比、`amount` = 已用金额；此前错写成"剩余份额/剩余金额"，付费账号会显示成反的（routing 读这两个数）。
+- **403 `plan_required` 翻译真正实装**（loader fetch）：此前 README 声称有但代码里没接；现在 free key 被 403 时改写成双语提示（`res.clone()` 读 code，非 plan_required 的 403 与 401 原样透传，body 不被消费）。
+- **口径对齐**：README/注释/描述改称 CCode 的订阅（其自家 CLI + Free/Starter/Pro plan），不再称"聚合网关"；免费外部调用是实测弱门（`x-ccode-client` 头）而非文档承诺，已如实写明。
+- **窗口名与错误双语化**（"5-hour / 5 小时池" 等），英文用户不再看到纯中文。
+- `USER_AGENT` 从 package.json 取版本（修掉 0.1.1 打着 0.1.0 UA 的漂移）。
+- 24/24 单测（新增 403 翻译与透传回归测试）。
+
 ## 0.1.1 — 2026-12-09
 
 - 图标换成 CCode 官方 favicon（紫色像素爱心眼睛，来自 ccode.si/favicon.svg），内联为 data URI——市场爬虫只读 package.json，相对路径会显示灰块。

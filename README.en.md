@@ -1,10 +1,10 @@
 # magpie-ccode
 
-An [magpie](https://usemagpie.ai) provider plugin for [CCode](https://ccode.si) (`api.ccode.si` aggregated gateway).
+A [magpie](https://usemagpie.ai) provider plugin for [CCode](https://ccode.si) ("the coding agent for every model, in your terminal") and its subscription plans.
 
-- **Plans**: free ($10/month) / Starter ($1 for $5) / Pro ($10 for $70) — one API key, sign in and go.
+- **Plans**: CCode's own Free ($10/month) / Starter ($1 for $5) / Pro ($10 for $70) — one API key created at [app.ccode.si/keys](https://app.ccode.si/keys), sign in and go.
 - **Models**: GLM 5.3 / GLM 5.3 Flash / Kimi K3.1 Pro / DeepSeek V4.1 Flash / Qwen 4 Max / Qwen 3.8 Max (all 1M context). The catalog is fetched at runtime (`GET /v1/models`) and falls back to a built-in static table.
-- **Quota**: dollar-denominated windows (5-hour / weekly / monthly, `GET /v1/limits`) plus the credits balance for paid plans (`GET /v1/key`), shown in magpie's account usage.
+- **Quota**: the plan's dollar-denominated windows (5-hour / weekly / monthly, `GET /v1/limits`) plus the credits balance for paid plans (`GET /v1/key`), shown in magpie's account usage.
 
 ## Install
 
@@ -26,7 +26,7 @@ aqiu817/magpie-ccode
 
 ## Known limitations (please read)
 
-- **Free plan external access is a weak-gate compatibility**: CCode's docs say the free plan "works in the CCode app only". In practice the server only checks the `x-ccode-client` client tag header (any version, case-insensitive). This plugin sends that header so free keys work from outside tools too — but this diverges from the documented behavior, and the check may tighten at any time. If it does, free keys get `403 plan_required`; the plugin translates that into a friendly hint (upgrade to Starter/Pro or use the official app) instead of hammering the quota.
+- **Free plan external access diverges from the docs**: CCode's [API docs](https://ccode.si/docs/api) say "Other tools need a paid plan. The Free plan and launch offers work in the CCode app only". The plugin sends an `x-ccode-client: ccode/1.12.2` client tag header, and as tested on 2026-11-28 the server admits free keys carrying it. That is the server's observed behavior, not a documented promise — the check may tighten at any time. If it does, free keys get `403 plan_required`; the plugin translates that into a bilingual hint (upgrade to Starter/Pro or use the official app) instead of hammering the quota.
 - `-free`-suffixed twin models (same price as the named ones) are filtered on purpose: external calls spend the same monthly pool and the upstream injects an extra system prompt, so there is no benefit.
 - Server-side tools (web search, web fetch, code execution) are refused upstream with `unsupported_feature`; magpie's tools are client-side function tools and are unaffected.
 - 429 / 503 / 529 back off per `Retry-After`; the catalog refreshes every 60s and backs off when rate-limited.
@@ -34,10 +34,8 @@ aqiu817/magpie-ccode
 ## Development
 
 ```bash
-npm test        # node --test test/
+npm test        # node --test test/*.test.mjs
 ```
-
-22 tests; fixtures are captured from a real free key on 2026-11-28.
 
 ## License
 

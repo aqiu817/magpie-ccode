@@ -1,6 +1,6 @@
 {
   "name": "magpie-ccode",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "OpenCode provider plugin: CCode (ccode.si) aggregated gateway for magpie — free/Starter/Pro plans, 6 open models with live catalog and dollar-denominated quota windows",
   "type": "module",
   "main": "./index.mjs",
