@@ -1,7 +1,7 @@
 {
   "name": "magpie-ccode",
-  "version": "0.1.2",
-  "description": "OpenCode provider plugin: CCode (ccode.si) aggregated gateway for magpie — free/Starter/Pro plans, 6 open models with live catalog and dollar-denominated quota windows",
+  "version": "0.1.3",
+  "description": "OpenCode provider plugin: CCode (ccode.si) subscription for magpie — GLM/Kimi/Qwen/DeepSeek models, API key sign-in, live catalog and the plan's dollar quota windows (free plan is app-only per docs; external access via client tag may tighten)",
   "type": "module",
   "main": "./index.mjs",
   "files": [
@@ -20,7 +20,7 @@
     "magpie-plugin",
     "ccode",
     "ccode-si",
-    "gateway",
+    "subscription",
     "auth",
     "provider"
   ],
@@ -43,8 +43,8 @@
     "icon": "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2016%2012%22%20shape-rendering%3D%22crispEdges%22%3E%3Cg%20fill%3D%22%237b6cf6%22%3E%3Crect%20x%3D%224%22%20y%3D%220%22%20width%3D%228%22%20height%3D%221%22%2F%3E%3Crect%20x%3D%222%22%20y%3D%221%22%20width%3D%2212%22%20height%3D%221%22%2F%3E%3Crect%20x%3D%221%22%20y%3D%222%22%20width%3D%2214%22%20height%3D%222%22%2F%3E%3Crect%20x%3D%220%22%20y%3D%224%22%20width%3D%2216%22%20height%3D%223%22%2F%3E%3Crect%20x%3D%221%22%20y%3D%227%22%20width%3D%2214%22%20height%3D%221%22%2F%3E%3Crect%20x%3D%222%22%20y%3D%228%22%20width%3D%2212%22%20height%3D%221%22%2F%3E%3Crect%20x%3D%221%22%20y%3D%229%22%20width%3D%222%22%20height%3D%222%22%2F%3E%3Crect%20x%3D%220%22%20y%3D%2211%22%20width%3D%222%22%20height%3D%221%22%2F%3E%3Crect%20x%3D%225%22%20y%3D%229%22%20width%3D%222%22%20height%3D%222%22%2F%3E%3Crect%20x%3D%225%22%20y%3D%2211%22%20width%3D%222%22%20height%3D%221%22%2F%3E%3Crect%20x%3D%229%22%20y%3D%229%22%20width%3D%222%22%20height%3D%222%22%2F%3E%3Crect%20x%3D%229%22%20y%3D%2211%22%20width%3D%222%22%20height%3D%221%22%2F%3E%3Crect%20x%3D%2213%22%20y%3D%229%22%20width%3D%222%22%20height%3D%222%22%2F%3E%3Crect%20x%3D%2214%22%20y%3D%2211%22%20width%3D%222%22%20height%3D%221%22%2F%3E%3C%2Fg%3E%3Crect%20x%3D%224%22%20y%3D%221%22%20width%3D%223%22%20height%3D%221%22%20fill%3D%22%23ada5ff%22%20fill-opacity%3D%220.65%22%2F%3E%3Crect%20x%3D%225%22%20y%3D%223%22%20width%3D%222%22%20height%3D%223%22%20fill%3D%22%23000%22%2F%3E%3Crect%20x%3D%229%22%20y%3D%223%22%20width%3D%222%22%20height%3D%223%22%20fill%3D%22%23000%22%2F%3E%3C%2Fsvg%3E",
     "maxConcurrency": 4,
     "summary": {
-      "en": "Use CCode (ccode.si) models — GLM, Kimi, Qwen, DeepSeek and more — with API key sign-in, live catalog and dollar-denominated quota windows.",
-      "zh": "API Key 接入 CCode（ccode.si）聚合网关：GLM/Kimi/Qwen/DeepSeek 等模型，实时目录与美元计价的三档额度窗口。"
+      "en": "Use CCode's own subscription (ccode.si, Free/Starter/Pro) in magpie: GLM, Kimi, Qwen and DeepSeek models with an API key, a live catalog and the plan's dollar quota windows. The free plan is app-only per the docs; external access via the client tag header works as of now but may tighten.",
+      "zh": "把 CCode 自家订阅（ccode.si，Free/Starter/Pro）接入 magpie：GLM/Kimi/Qwen/DeepSeek 模型，API key 登录，实时目录与 plan 的美元额度窗口。按官方文档 free plan 仅限官方应用内使用；外部调用靠客户端标识头，实测当前可用、随时可能收紧。"
     }
   }
 }

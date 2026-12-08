@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.3 — 2026-12-09
+
+自查补漏（registry PR 审查后续）：
+
+- `package.json` 的 description/keywords/magpie.summary 同步订阅口径（description 与 summary.zh 还写着 "aggregated gateway/聚合网关"，en/zh summary 都补上 free plan 边界的如实说明）。
+- loader 的 403 fallback 兼容 Request 对象：URL 提取改 `input.url ?? String(input)`（`String(Request)` 得 `[object Request]`，amd-cloud 同款坑）。
+- 补 CI（node 20/22/24 + bun smoke，对齐自家插件惯例）。
+- 25/25 单测（新增 Request 对象 403 fallback 测试）。
+
 ## 0.1.2 — 2026-12-09
 
 按 registry 审查（yetone）修正：

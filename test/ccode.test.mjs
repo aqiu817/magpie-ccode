@@ -305,6 +305,24 @@ test("loader translates 403 plan_required into the bilingual hint", async () => 
   }
 })
 
+test("loader 403 fallback handles Request objects (input.url, not [object Request])", async () => {
+  // amd-cloud 记忆实锤：String(Request) 得 [object Request]；fallback 判定用 input.url。
+  const hooks = await CCodePlugin()
+  const original = globalThis.fetch
+  // 非 JSON 错误体 + Request 对象输入：fallback 按 chat 路径翻译
+  globalThis.fetch = async () => new Response("gateway exploded", { status: 403 })
+  try {
+    const loaded = await hooks.auth.loader(async () => ({ type: "api", key: "sk-free" }))
+    const req = new Request("https://api.ccode.si/v1/chat/completions", { method: "POST", body: "{}" })
+    const res = await loaded.fetch(req, { method: "POST" })
+    assert.equal(res.status, 403)
+    const body = await res.json()
+    assert.equal(body.error.code, "plan_required") // url 正确提取，fallback 生效
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
 test("loader passes other 403s and 401s through untouched", async () => {
   const hooks = await CCodePlugin()
   const original = globalThis.fetch
