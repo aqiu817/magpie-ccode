@@ -1,6 +1,6 @@
 {
   "name": "magpie-ccode",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "OpenCode provider plugin: CCode (ccode.si) subscription for magpie — GLM/Kimi/Qwen/DeepSeek models, API key sign-in, live catalog and the plan's dollar quota windows (free plan is app-only per docs; external access via client tag may tighten)",
   "type": "module",
   "main": "./index.mjs",

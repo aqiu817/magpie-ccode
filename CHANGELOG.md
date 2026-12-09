@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.4 — 2026-12-09
+
+按 registry 二审（yetone）收窄 403 改写：
+
+- 只有错误体 `code` 精确等于 `plan_required` 时才改写成双语提示；非 JSON 的 403（WAF/Cloudflare 页等）原样透传——此前按 chat 路径兜底改写，会误导付费用户去升级 plan。
+- 25/25 单测（透传测试改用 Request 对象输入 + HTML 错误体，覆盖新行为）。
+
 ## 0.1.3 — 2026-12-09
 
 自查补漏（registry PR 审查后续）：

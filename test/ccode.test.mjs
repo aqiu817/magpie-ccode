@@ -305,19 +305,20 @@ test("loader translates 403 plan_required into the bilingual hint", async () => 
   }
 })
 
-test("loader 403 fallback handles Request objects (input.url, not [object Request])", async () => {
-  // amd-cloud 记忆实锤：String(Request) 得 [object Request]；fallback 判定用 input.url。
+test("loader passes non-JSON 403 through (WAF/Cloudflare pages must not become plan hints)", async () => {
+  // yetone 二审建议：非 JSON 的 403 可能是 WAF/Cloudflare 页，改写成 plan_required
+  // 提示会误导付费用户去升级。只认 code 精确匹配，其他一律原样透传。
+  // Request 对象输入也在透传路径里覆盖（input.url 提取不再参与判定）。
   const hooks = await CCodePlugin()
   const original = globalThis.fetch
-  // 非 JSON 错误体 + Request 对象输入：fallback 按 chat 路径翻译
-  globalThis.fetch = async () => new Response("gateway exploded", { status: 403 })
+  globalThis.fetch = async () => new Response("<html>gateway exploded</html>", { status: 403 })
   try {
     const loaded = await hooks.auth.loader(async () => ({ type: "api", key: "sk-free" }))
     const req = new Request("https://api.ccode.si/v1/chat/completions", { method: "POST", body: "{}" })
     const res = await loaded.fetch(req, { method: "POST" })
     assert.equal(res.status, 403)
-    const body = await res.json()
-    assert.equal(body.error.code, "plan_required") // url 正确提取，fallback 生效
+    const body = await res.text()
+    assert.match(body, /gateway exploded/) // 原样透传，body 未被消费
   } finally {
     globalThis.fetch = original
   }

@@ -113,17 +113,16 @@ export const CCodePlugin = async function ccodePlugin() {
                 // 提示（保留状态码让调用方按 4xx 处理，不重试）。
                 // 用 clone 读 body：非 plan_required 的 403 仍要把原响应（连同 body）
                 // 完整交回 magpie，text() 消费掉原流会让调用方拿到空 body。
-                // url 提取须兼容 Request 对象（String(Request) 得 [object Request]）。
-                const url = input?.url ?? String(input)
+                // 只认 code 精确等于 plan_required 才改写：非 JSON 的 403（WAF/
+                // Cloudflare 页等）原样透传，不误导付费用户去"升级 plan"。
                 let code = null
                 try {
                   const parsed = JSON.parse(await res.clone().text())
                   code = parsed?.error?.code ?? null
                 } catch {
-                  // 非 JSON 错误体：按 chat 路径的 plan_required 处理（服务端
-                  // plan_required 恒为 JSON；走到这里多半是收紧后的新形态）
+                  // 非 JSON 错误体：原样透传
                 }
-                if (code === "plan_required" || (code == null && url.includes("/chat/completions"))) {
+                if (code === "plan_required") {
                   return new Response(JSON.stringify({ error: { message: planRequiredError(), type: "permission_error", code: "plan_required" } }), {
                     status: 403,
                     headers: { "content-type": "application/json" },
