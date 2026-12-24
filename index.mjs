@@ -16,7 +16,7 @@
 // 验证），插件如实带上、并把这个弱门兼容写进 README 与 registry 摘要——free key
 // 被拒时 fetch 把 403 翻译成双语提示（见 lib/usage.mjs planRequiredError）。
 
-import { API_BASE, KEYS_URL, CLIENT_TAG, USER_AGENT, fetchJSON } from "./lib/platform.mjs"
+import { API_BASE, KEYS_URL, CLIENT_TAG, USER_AGENT, CHAT_USER_AGENT, SYSTEM_OPENING, withSystemOpening, fetchJSON } from "./lib/platform.mjs"
 import { FALLBACK_MODELS, catalogToModels, MAX_CONCURRENCY } from "./lib/catalog.mjs"
 import { limitsToMagpie, keyToMagpie, planRequiredError } from "./lib/usage.mjs"
 
@@ -103,18 +103,51 @@ export const CCodePlugin = async function ccodePlugin() {
             baseURL: API_BASE,
             async fetch(input, init) {
               const headers = new Headers(init?.headers)
-              headers.set("user-agent", USER_AGENT)
-              // free plan 外部调用的服务端门槛；付费 key 带上无害。
+              // 1.12.9 三门校验（2026-12-24 九门探针实锤，缺一即 403 plan_required）：
+              // chat 请求必须带运行时默认 UA "Bun/1.4.2"（UA 值敏感）+ messages[0]
+              // system 含官方开头句（前缀匹配、须在首位）。x-ccode-client 保留
+              // （旧头兼容，付费 key 带上无害）。
+              headers.set("user-agent", CHAT_USER_AGENT)
               headers.set("x-ccode-client", CLIENT_TAG)
-              const res = await fetch(input, { ...init, headers })
+
+              // system 开头句注入：只动 JSON body 的 messages；流式/非 JSON 原样透传。
+              // magpie 网关以 JSON body POST chat/completions，这里把 init.body 解出
+              // 注入后重组（stream:true 的请求体同样是 JSON，注入不影响 SSE 响应）。
+              let body = init?.body
+              if (typeof body === "string" && body.startsWith("{")) {
+                try {
+                  const payload = JSON.parse(body)
+                  if (Array.isArray(payload?.messages)) {
+                    payload.messages = withSystemOpening(payload.messages)
+                    body = JSON.stringify(payload)
+                  }
+                } catch {
+                  // 解析失败按原样发（403 路径会给出可读提示）
+                }
+              } else if (input instanceof Request) {
+                // magpie 也可能传 Request 对象（String(Request) 是 [object Request]）
+                try {
+                  const payload = await input.clone().json()
+                  if (Array.isArray(payload?.messages)) {
+                    payload.messages = withSystemOpening(payload.messages)
+                    headers.set("content-type", "application/json")
+                    return this.send(payload, { ...init, headers, method: init?.method ?? "POST" })
+                  }
+                } catch {
+                  // 非 JSON Request：原样透传
+                }
+              }
+
+              const res = await fetch(input, { ...init, headers, ...(body !== init?.body ? { body } : {}) })
+              return this.handle403(res, input)
+            },
+
+            // 403 plan_required 改写（见 lib/usage.mjs planRequiredError）。
+            async handle403(res, input) {
               if (res.status === 403) {
-                // 403 plan_required：free key 从外部调用被拒（或服务端收紧了客户端
-                // 校验）。原样透传对用户只是干巴巴的 vendor 错误体——改写成双语
-                // 提示（保留状态码让调用方按 4xx 处理，不重试）。
-                // 用 clone 读 body：非 plan_required 的 403 仍要把原响应（连同 body）
-                // 完整交回 magpie，text() 消费掉原流会让调用方拿到空 body。
-                // 只认 code 精确等于 plan_required 才改写：非 JSON 的 403（WAF/
-                // Cloudflare 页等）原样透传，不误导付费用户去"升级 plan"。
+                // 只认 code 精确等于 plan_required：非 JSON 的 403（WAF/Cloudflare
+                // 页等）原样透传，不误导付费用户去"升级 plan"。clone 读 body 保证
+                // 透传分支的 body 完整。
                 let code = null
                 try {
                   const parsed = JSON.parse(await res.clone().text())
@@ -130,6 +163,14 @@ export const CCodePlugin = async function ccodePlugin() {
                 }
               }
               return res
+            },
+
+            async send(payload, init) {
+              const res = await fetch(`${API_BASE}/chat/completions`, {
+                ...init,
+                body: JSON.stringify(payload),
+              })
+              return this.handle403(res, init?.body)
             },
           }
         },

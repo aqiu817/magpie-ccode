@@ -12,7 +12,7 @@ import {
   MAX_CONCURRENCY,
 } from "../lib/catalog.mjs"
 import { limitsToMagpie, keyToMagpie, planRequiredError } from "../lib/usage.mjs"
-import { API_BASE, CLIENT_TAG, USER_AGENT, fetchJSON } from "../lib/platform.mjs"
+import { API_BASE, CLIENT_TAG, USER_AGENT, CHAT_USER_AGENT, SYSTEM_OPENING, withSystemOpening, fetchJSON } from "../lib/platform.mjs"
 import { CCodePlugin, _internal } from "../index.mjs"
 
 // ---------- fixtures（2026-11-28 free key 真机响应实录） ----------
@@ -258,23 +258,50 @@ test("plugin exposes provider hooks with the expected shape", async () => {
   assert.equal(cfg.provider.ccode.models, FALLBACK_MODELS)
 })
 
-test("loader adds the gate header on chat requests", async () => {
+test("loader adds the gate headers and injects the system opening on chat requests", async () => {
+  // 1.12.9 三门校验：chat 必须 Bun/1.4.2 UA + messages[0] system 开头句。
   const hooks = await CCodePlugin()
   const original = globalThis.fetch
   let seen = null
   globalThis.fetch = async (url, init) => {
-    seen = { url, headers: new Headers(init?.headers) }
+    seen = { url, headers: new Headers(init?.headers), body: init?.body }
     return new Response("{}", { status: 200 })
   }
   try {
     const loaded = await hooks.auth.loader(async () => ({ type: "api", key: "sk-test" }))
     assert.equal(loaded.baseURL, API_BASE)
-    await loaded.fetch("https://api.ccode.si/v1/chat/completions", { method: "POST", body: "{}" })
+    await loaded.fetch("https://api.ccode.si/v1/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ model: "glm-5.3-flash", messages: [{ role: "user", content: "hi" }] }),
+    })
     assert.equal(seen.headers.get("x-ccode-client"), CLIENT_TAG)
-    assert.equal(seen.headers.get("user-agent"), USER_AGENT)
+    assert.equal(seen.headers.get("user-agent"), CHAT_USER_AGENT) // Bun/1.4.2，值敏感
+    const sent = JSON.parse(seen.body)
+    assert.equal(sent.messages[0].role, "system")
+    assert.ok(sent.messages[0].content.startsWith(SYSTEM_OPENING))
+    assert.equal(sent.messages[1].content, "hi") // 原消息保留
   } finally {
     globalThis.fetch = original
   }
+})
+
+test("withSystemOpening preserves agent system and is idempotent", () => {
+  // agent 已有 system：开头句补在前面，原内容不丢
+  const withSys = [{ role: "system", content: "Be concise." }, { role: "user", content: "hi" }]
+  const out1 = withSystemOpening(withSys)
+  assert.equal(out1[0].content.startsWith(SYSTEM_OPENING), true)
+  assert.equal(out1[0].content.endsWith("Be concise."), true)
+  // 幂等：再过一遍不重复注入
+  const out2 = withSystemOpening(out1)
+  assert.equal(out2[0].content, out1[0].content)
+  // system 在非首位：unshift 到首位，原顺序保留
+  const lateSys = [{ role: "user", content: "a" }, { role: "system", content: "Be concise." }]
+  const out3 = withSystemOpening(lateSys)
+  assert.equal(out3[0].role, "system")
+  assert.equal(out3[0].content, SYSTEM_OPENING)
+  assert.equal(out3[2].content, "Be concise.")
+  // 空/非数组安全
+  assert.deepEqual(withSystemOpening([])[0].content, SYSTEM_OPENING)
 })
 
 test("loader returns empty for non-api auth", async () => {

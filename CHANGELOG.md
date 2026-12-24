@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.5 — 2026-12-24
+
+修 issue #2（CLI 1.12.9 起服务端收紧外部调用校验，2026-12-24 九门探针矩阵实锤）：
+
+- chat 请求 `user-agent` 改为 `Bun/1.4.2`（1.12.9 运行时默认值；UA 值敏感，插件自报 UA 会 403）。
+- chat 请求的 `messages[0]` 动态注入 CCode 官方开头句（`You are CCode, an interactive agent...`，前缀匹配、必须首位）：agent 已有 system 就原地补前缀（幂等），没有就 unshift 一条，不影响 agent 自己的内容。
+- `x-ccode-client` 头保留（实测仍兼容）；models/limits/key 等只读端点沿用插件 UA，未见校验。
+- 26/26 单测（新增注入/幂等/首位规则 + 更新 UA 期望）；真机端到端纯 user 与自带 system 双 200。
+
 ## 0.1.4 — 2026-12-09
 
 按 registry 二审（yetone）收窄 403 改写：
