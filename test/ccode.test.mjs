@@ -351,6 +351,45 @@ test("loader passes non-JSON 403 through (WAF/Cloudflare pages must not become p
   }
 })
 
+test("loader fetch works when called detached from the returned object (issue #1 regression)", async () => {
+  // magpie 把 fetch 转交给 SDK 后是脱离返回对象调用的——this 是 undefined。
+  // 0.1.5 把 handle403/send 挂在返回对象上并用 this 调用，线上必炸
+  // （undefined is not an object … this.handle403）；单测用 loaded.fetch(...)
+  // 方法调用侥幸全绿。回归测试：把 fetch 摘下来再调，403 与 Request 分支都覆盖。
+  const hooks = await CCodePlugin()
+  const original = globalThis.fetch
+  globalThis.fetch = async () =>
+    new Response(JSON.stringify({ error: { message: "Free usage works in the CCode app only…", type: "permission_error", code: "plan_required" } }), {
+      status: 403,
+      headers: { "content-type": "application/json" },
+    })
+  try {
+    const loaded = await hooks.auth.loader(async () => ({ type: "api", key: "sk-free" }))
+    const bare = loaded.fetch // 脱离对象引用
+    const res = await bare("https://api.ccode.si/v1/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ model: "m", messages: [{ role: "user", content: "hi" }] }),
+    })
+    assert.equal(res.status, 403)
+    const body = await res.json()
+    assert.equal(body.error.code, "plan_required") // 403 改写路径在 detached 调用下可达
+
+    // Request 对象分支（旧代码走 this.send）同样 detached 调用
+    globalThis.fetch = async (url, init) => {
+      assert.equal(url, `${API_BASE}/chat/completions`)
+      return new Response("{}", { status: 200 })
+    }
+    const req = new Request("https://api.ccode.si/v1/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({ model: "m", messages: [{ role: "user", content: "hi" }] }),
+    })
+    const ok = await bare(req, { method: "POST" })
+    assert.equal(ok.status, 200)
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
 test("loader passes other 403s and 401s through untouched", async () => {
   const hooks = await CCodePlugin()
   const original = globalThis.fetch

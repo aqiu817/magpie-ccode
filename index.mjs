@@ -99,6 +99,43 @@ export const CCodePlugin = async function ccodePlugin() {
         async loader(getAuth) {
           const auth = await getAuth()
           if (auth?.type !== "api") return {}
+
+          // 403 plan_required 改写（见 lib/usage.mjs planRequiredError）。
+          // 定义成 loader 作用域内的闭包函数，而不是挂在返回对象上：magpie 把
+          // fetch 转交给 SDK 后是脱离对象调用的，this 是 undefined，挂对象上
+          // 会 TypeError（issue #1：undefined is not an object … this.handle403）。
+          async function handle403(res) {
+            if (res.status === 403) {
+              // 只认 code 精确等于 plan_required：非 JSON 的 403（WAF/Cloudflare
+              // 页等）原样透传，不误导付费用户去"升级 plan"。clone 读 body 保证
+              // 透传分支的 body 完整。
+              let code = null
+              try {
+                const parsed = JSON.parse(await res.clone().text())
+                code = parsed?.error?.code ?? null
+              } catch {
+                // 非 JSON 错误体：原样透传
+              }
+              if (code === "plan_required") {
+                return new Response(JSON.stringify({ error: { message: planRequiredError(), type: "permission_error", code: "plan_required" } }), {
+                  status: 403,
+                  headers: { "content-type": "application/json" },
+                })
+              }
+            }
+            return res
+          }
+
+          // Request 对象分支的发送路径：body 已被读出注入，无法原样重发 Request，
+          // 就重组一个 chat/completions 请求（headers 已由调用方带上门禁头）。
+          async function send(payload, init) {
+            const res = await fetch(`${API_BASE}/chat/completions`, {
+              ...init,
+              body: JSON.stringify(payload),
+            })
+            return handle403(res)
+          }
+
           return {
             baseURL: API_BASE,
             async fetch(input, init) {
@@ -131,7 +168,7 @@ export const CCodePlugin = async function ccodePlugin() {
                   if (Array.isArray(payload?.messages)) {
                     payload.messages = withSystemOpening(payload.messages)
                     headers.set("content-type", "application/json")
-                    return this.send(payload, { ...init, headers, method: init?.method ?? "POST" })
+                    return send(payload, { ...init, headers, method: init?.method ?? "POST" })
                   }
                 } catch {
                   // 非 JSON Request：原样透传
@@ -139,38 +176,7 @@ export const CCodePlugin = async function ccodePlugin() {
               }
 
               const res = await fetch(input, { ...init, headers, ...(body !== init?.body ? { body } : {}) })
-              return this.handle403(res, input)
-            },
-
-            // 403 plan_required 改写（见 lib/usage.mjs planRequiredError）。
-            async handle403(res, input) {
-              if (res.status === 403) {
-                // 只认 code 精确等于 plan_required：非 JSON 的 403（WAF/Cloudflare
-                // 页等）原样透传，不误导付费用户去"升级 plan"。clone 读 body 保证
-                // 透传分支的 body 完整。
-                let code = null
-                try {
-                  const parsed = JSON.parse(await res.clone().text())
-                  code = parsed?.error?.code ?? null
-                } catch {
-                  // 非 JSON 错误体：原样透传
-                }
-                if (code === "plan_required") {
-                  return new Response(JSON.stringify({ error: { message: planRequiredError(), type: "permission_error", code: "plan_required" } }), {
-                    status: 403,
-                    headers: { "content-type": "application/json" },
-                  })
-                }
-              }
-              return res
-            },
-
-            async send(payload, init) {
-              const res = await fetch(`${API_BASE}/chat/completions`, {
-                ...init,
-                body: JSON.stringify(payload),
-              })
-              return this.handle403(res, init?.body)
+              return handle403(res)
             },
           }
         },

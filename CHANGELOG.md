@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.6 — 2026-12-27
+
+修 issue #1（Qboy-1214 报告：free plan 下所有会话报 `undefined is not an object (evaluating 'this.handle403')`）：
+
+- **根因**：0.1.5 把 `handle403`/`send` 挂在 loader 返回对象上、fetch 里用 `this.` 调用；magpie 拿到 fetch 后脱离对象调用（SDK 转交），`this` 是 undefined → 每个 chat 请求必炸。单测用 `loaded.fetch(...)` 方法调用侥幸全绿，没能拦住。
+- **修法**：`handle403`/`send` 改为 loader 作用域内的闭包函数，fetch 不再依赖 `this`。
+- 回归测试：把 fetch 摘离对象再调用（detached），覆盖 403 改写与 Request 对象分支。27/27 单测。
+
 ## 0.1.5 — 2026-12-24
 
 修 issue #2（CLI 1.12.9 起服务端收紧外部调用校验，2026-12-24 九门探针矩阵实锤）：
